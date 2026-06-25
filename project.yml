@@ -1,0 +1,146 @@
+name: Companion
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+packages:
+  # The reusable core — local Swift package (app #2 will depend on it too).
+  OpenWebUIKit:
+    path: OpenWebUIKit
+  SwiftWhisper:
+    url: https://github.com/exPHAT/SwiftWhisper
+    branch: master
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    from: "0.9.0"
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    from: "0.12.4"
+
+settings:
+  base:
+    DEVELOPMENT_TEAM: "${DEVELOPMENT_TEAM}"   # set by setup.sh (env var) — your Apple Developer Team ID
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+targets:
+  Companion:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - "Resources/Info-macOS.plist"
+          - "Resources/Odysseus-macOS.entitlements"
+          - "BundledModels/**"
+      # Whisper Base (multilingual) + its CoreML encoder, shipped in the app so
+      # on-device STT works out of the box on the Neural Engine (no download).
+      - path: App/BundledModels/w-base-ggml-base.bin
+        buildPhase: resources
+      - path: App/BundledModels/w-base-ggml-base-encoder.mlmodelc
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: OpenWebUIKit
+      - package: SwiftWhisper
+      - package: ZIPFoundation
+      - package: FluidAudio
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.companion
+        PRODUCT_NAME: Companion
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Companion
+        UILaunchScreen:
+          UIColorName: "LaunchBackground"
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: "O app precisa acessar o servidor Open WebUI na sua rede local."
+        NSMicrophoneUsageDescription: "Para ditar mensagens por voz."
+        NSSpeechRecognitionUsageDescription: "Para transcrever sua voz em texto no dispositivo."
+        NSFaceIDUsageDescription: "Para abrir suas conversas privadas com segurança."
+        NSPhotoLibraryUsageDescription: "Para anexar imagens às conversas."
+        NSCameraUsageDescription: "Para capturar e anexar fotos às conversas."
+        NSPhotoLibraryAddUsageDescription: "Para salvar imagens das conversas na sua galeria."
+        NSAppTransportSecurity:
+          # Allow plain-HTTP LAN servers during dev; the production host is HTTPS.
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        # Primary icon stays in the asset catalog (AppIcon). These per-theme
+        # alternates are loose bundle PNGs (App/AltIcons/AppIcon-*@2x/@3x.png).
+        CFBundleIcons:
+          CFBundleAlternateIcons:
+            AppIcon-claude:
+              CFBundleIconFiles: ["AppIcon-claude"]
+              UIPrerenderedIcon: false
+            AppIcon-openai:
+              CFBundleIconFiles: ["AppIcon-openai"]
+              UIPrerenderedIcon: false
+            AppIcon-gemini:
+              CFBundleIconFiles: ["AppIcon-gemini"]
+              UIPrerenderedIcon: false
+            AppIcon-openwebui:
+              CFBundleIconFiles: ["AppIcon-openwebui"]
+              UIPrerenderedIcon: false
+            AppIcon-hermesteal:
+              CFBundleIconFiles: ["AppIcon-hermesteal"]
+              UIPrerenderedIcon: false
+            AppIcon-hermesnoir:
+              CFBundleIconFiles: ["AppIcon-hermesnoir"]
+              UIPrerenderedIcon: false
+            AppIcon-odysseus:
+              CFBundleIconFiles: ["AppIcon-odysseus"]
+              UIPrerenderedIcon: false
+
+  # ── macOS target (shares the same App/ source; voice-first) ──
+  Companion-Mac:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: App
+        excludes:
+          - "Resources/Info.plist"
+          - "Resources/Info-macOS.plist"
+          - "Resources/Odysseus-macOS.entitlements"
+          - "BundledModels/**"   # iOS-only bundled model (keeps the Mac app small)
+    dependencies:
+      - package: OpenWebUIKit
+      - package: SwiftWhisper
+      - package: ZIPFoundation
+      - package: FluidAudio
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.companion
+        PRODUCT_NAME: Companion
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: App/Resources/Odysseus-macOS.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+    info:
+      path: App/Resources/Info-macOS.plist
+      properties:
+        CFBundleDisplayName: Companion
+        ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: "Para conversar e capturar ideias por voz."
+        NSSpeechRecognitionUsageDescription: "Para transcrever sua voz em texto."
+        NSFaceIDUsageDescription: "Para abrir suas conversas privadas com segurança."
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
