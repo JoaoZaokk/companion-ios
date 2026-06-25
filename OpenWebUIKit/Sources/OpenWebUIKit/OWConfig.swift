@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 /// Connection config for an Open WebUI server. A small value type on purpose:
 /// the second app (a real-time voice companion that repoints inference to recent
@@ -24,14 +25,47 @@ public struct OWConfig: Sendable, Equatable {
         return URL(string: path, relativeTo: baseURL)?.absoluteURL ?? baseURL
     }
 
-    /// Normalizes free-form user input ("openwebui.example.com", "http://10.0.0.5:8080")
-    /// into a usable base URL, defaulting to https when no scheme is given.
+    /// Only http/https are ever accepted (no file://, data:, custom schemes).
+    public static let allowedSchemes: Set<String> = ["http", "https"]
+
+    /// True only for genuine loopback / link-local / RFC-1918 hosts, *.local, or
+    /// localhost — parses real IP literals so a public name like `10.evil.com` is
+    /// never treated as local and never downgraded to cleartext http.
+    public static func isLocalHost(_ host: String) -> Bool {
+        let h = host.lowercased()
+        if h == "localhost" || h == "0.0.0.0" || h.hasSuffix(".local") { return true }
+        if let v4 = IPv4Address(h) {
+            let b = [UInt8](v4.rawValue)
+            guard b.count == 4 else { return false }
+            switch b[0] {
+            case 127: return true
+            case 10: return true
+            case 169: return b[1] == 254
+            case 172: return (16...31).contains(Int(b[1]))
+            case 192: return b[1] == 168
+            default: return false
+            }
+        }
+        if let v6 = IPv6Address(h) {
+            if v6 == IPv6Address("::1") { return true }
+            let first = [UInt8](v6.rawValue).first ?? 0
+            return (first & 0xfe) == 0xfc
+        }
+        return false
+    }
+
+    /// Normalizes free-form user input into a usable base URL. Real local addresses
+    /// get plain **http**; everything else defaults to **https**. Rejects non-http(s).
     public static func normalize(_ raw: String) -> URL? {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return nil }
-        if !s.contains("://") { s = "https://" + s }
+        if !s.contains("://") {
+            let bare = s.split(whereSeparator: { $0 == "/" || $0 == ":" }).first.map(String.init) ?? s
+            s = (isLocalHost(bare) ? "http://" : "https://") + s
+        }
         while s.hasSuffix("/") { s.removeLast() }
-        guard let url = URL(string: s), url.host != nil else { return nil }
+        guard let url = URL(string: s), let host = url.host, !host.isEmpty,
+              let scheme = url.scheme?.lowercased(), allowedSchemes.contains(scheme) else { return nil }
         return url
     }
 }

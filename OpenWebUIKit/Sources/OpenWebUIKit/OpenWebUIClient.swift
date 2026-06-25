@@ -37,6 +37,14 @@ public final class OpenWebUIClient: @unchecked Sendable {
         return req
     }
 
+    /// Percent-encodes a server-supplied id as a single URL path segment (escapes
+    /// `/ ? #`) so a malicious id can't smuggle path/query separators.
+    func encPath(_ s: String) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "/?#")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+    }
+
     func jsonRequest(_ path: String, method: String, body: Encodable) throws -> URLRequest {
         var req = request(path, method: method)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -166,11 +174,11 @@ public final class OpenWebUIClient: @unchecked Sendable {
 
     /// GET /api/v1/chats/{id} — full chat with messages.
     public func chat(_ id: String) async throws -> OWChat {
-        try decode(OWChat.self, try await send(request("/api/v1/chats/\(id)")))
+        try decode(OWChat.self, try await send(request("/api/v1/chats/\(encPath(id))")))
     }
 
     public func deleteChat(_ id: String) async throws {
-        _ = try await send(request("/api/v1/chats/\(id)", method: "DELETE"))
+        _ = try await send(request("/api/v1/chats/\(encPath(id))", method: "DELETE"))
     }
 
     // NOTE: persisting new turns (POST /api/v1/chats/new and POST

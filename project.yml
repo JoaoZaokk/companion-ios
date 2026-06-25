@@ -78,7 +78,6 @@ targets:
         NSPhotoLibraryAddUsageDescription: "Para salvar imagens das conversas na sua galeria."
         NSAppTransportSecurity:
           # Allow plain-HTTP LAN servers during dev; the production host is HTTPS.
-          NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
         # Primary icon stays in the asset catalog (AppIcon). These per-theme
         # alternates are loose bundle PNGs (App/AltIcons/AppIcon-*@2x/@3x.png).
@@ -142,5 +141,4 @@ targets:
         NSSpeechRecognitionUsageDescription: "Para transcrever sua voz em texto."
         NSFaceIDUsageDescription: "Para abrir suas conversas privadas com segurança."
         NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
