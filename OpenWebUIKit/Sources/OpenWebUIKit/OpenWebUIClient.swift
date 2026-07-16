@@ -9,6 +9,8 @@ public final class OpenWebUIClient: @unchecked Sendable {
     public let tokens: OWKeychainStore
     public private(set) var token: String?
     public let session: URLSession
+    /// Session for long transfers (SSE streams, TTS/STT audio, uploads) — no 30s cap.
+    public let longSession: URLSession
 
     public init(config: OWConfig = .default, tokens: OWKeychainStore = OWKeychainStore()) {
         self.config = config
@@ -20,8 +22,25 @@ public final class OpenWebUIClient: @unchecked Sendable {
         cfg.httpShouldSetCookies = true
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.timeoutIntervalForRequest = 30
+        cfg.timeoutIntervalForResource = 30   // cap the whole request — never hang forever
         cfg.waitsForConnectivity = false   // fail fast instead of hanging on an unreachable host
         self.session = URLSession(configuration: cfg)
+
+        // Long transfers (SSE chat streams, server TTS/STT audio, file uploads).
+        // The 30s idle timeout above kills a stream whenever the model goes >30s
+        // without emitting a byte — exactly what the user's slow self-hosted GPUs
+        // do while prefilling a long voice conversation — and server-side Whisper
+        // transcription of a long capture is silent for its whole processing time.
+        // (Same fix as OpenWebUI-iOS 1f853c0 / Odysseus 9fe0712.)
+        let longCfg = URLSessionConfiguration.default
+        longCfg.httpCookieStorage = .shared
+        longCfg.httpCookieAcceptPolicy = .always
+        longCfg.httpShouldSetCookies = true
+        longCfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        longCfg.timeoutIntervalForRequest = 300    // idle gap between bytes
+        longCfg.timeoutIntervalForResource = 7200  // total wall-clock
+        longCfg.waitsForConnectivity = false
+        self.longSession = URLSession(configuration: longCfg)
     }
 
     public func updateConfig(_ config: OWConfig) { self.config = config }
@@ -53,9 +72,9 @@ public final class OpenWebUIClient: @unchecked Sendable {
     }
 
     @discardableResult
-    func send(_ req: URLRequest) async throws -> Data {
+    func send(_ req: URLRequest, long: Bool = false) async throws -> Data {
         do {
-            let (data, resp) = try await session.data(for: req)
+            let (data, resp) = try await (long ? longSession : session).data(for: req)
             guard let http = resp as? HTTPURLResponse else { return data }
             if http.statusCode == 401 || http.statusCode == 403 {
                 token = nil
