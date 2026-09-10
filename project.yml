@@ -37,19 +37,35 @@ targets:
           - "Resources/Info-macOS.plist"
           - "Resources/Odysseus-macOS.entitlements"
           - "BundledModels/**"
-      # Whisper Base (multilingual) + its CoreML encoder, shipped in the app so
-      # on-device STT works out of the box on the Neural Engine (no download).
-      # `optional`: the 147MB .bin is not in git (models are ignored) — a fresh
-      # clone, or this machine after a disk cleanup, must still generate/build.
-      # Restore it with: curl -L -o App/BundledModels/w-base-ggml-base.bin \
-      #   https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
-      - path: App/BundledModels/w-base-ggml-base.bin
-        buildPhase: resources
-        optional: true
-      - path: App/BundledModels/w-base-ggml-base-encoder.mlmodelc
-        type: folder
-        buildPhase: resources
-        optional: true
+    # Whisper Base (multilingual) + its CoreML encoder, shipped in the app so
+    # on-device STT works out of the box on the Neural Engine (no download).
+    #
+    # These are copied by a script rather than listed in the resources phase.
+    # XcodeGen's `optional: true` was used here before and does NOT do what it
+    # looks like: it only tolerates a missing file at project GENERATION time —
+    # the resources build phase still demands it and the build fails with
+    # "The file … couldn't be opened because there is no such file."
+    # That is exactly what happened: the 147MB .bin is gitignored, a disk
+    # cleanup in August 2026 deleted it, and this repo stopped building.
+    # A script can genuinely degrade: no model → warning, app builds, no STT.
+    # Restore both files with ./Scripts/restore-models.sh
+    postCompileScripts:
+      - name: Embutir modelo Whisper (opcional)
+        basedOnDependencyAnalysis: false
+        script: |
+          MODELS="$SRCROOT/App/BundledModels"
+          DEST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          mkdir -p "$DEST"
+          if [ -f "$MODELS/w-base-ggml-base.bin" ]; then
+            rsync -a "$MODELS/w-base-ggml-base.bin" "$DEST/"
+          else
+            echo "warning: Whisper ausente — o app builda mas não transcreve on-device. Rode ./Scripts/restore-models.sh"
+          fi
+          if [ -d "$MODELS/w-base-ggml-base-encoder.mlmodelc" ]; then
+            rsync -a "$MODELS/w-base-ggml-base-encoder.mlmodelc" "$DEST/"
+          else
+            echo "warning: encoder CoreML ausente — Whisper cai pra CPU (mais lento)."
+          fi
     dependencies:
       - package: OpenWebUIKit
       - package: SwiftWhisper
@@ -62,6 +78,9 @@ targets:
         MARKETING_VERSION: "1.1.0"
         CURRENT_PROJECT_VERSION: "2"
         TARGETED_DEVICE_FAMILY: "1,2"
+        # The model-copy script above writes into the app bundle. Scoped to this
+        # target only — the base setting stays YES for everything else.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
